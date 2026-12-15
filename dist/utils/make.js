@@ -3,7 +3,7 @@ var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (
     if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
     return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
 };
-var _Make_instances, _Make_NFe, _Make_ICMSTot, _Make_ReformaTribTot, _Make_gerarChaveNFe, _Make_calcularDigitoVerificador, _Make_conditionalNumberFormatting, _Make_equalizeICMSParameters, _Make_addChildJS, _Make_equalizePISParameters, _Make_calICMSTot;
+var _Make_instances, _Make_NFe, _Make_ICMSTot, _Make_ReformaTribTot, _Make_gerarChaveNFe, _Make_calcularDigitoVerificador, _Make_conditionalNumberFormatting, _Make_equalizeICMSParameters, _Make_equalizeISParameters, _Make_equalizeIBSCBSParameters, _Make_calReformaTribTot, _Make_addChildJS, _Make_equalizePISParameters, _Make_calICMSTot;
 import { XMLBuilder } from "fast-xml-parser";
 import { urlEventos } from "./eventos.js";
 import { cUF2UF } from "./extras.js";
@@ -38,21 +38,32 @@ class Make {
             vOutro: 0,
             vNF: 0
         });
-        // Totais da Reforma Tributária (IS / IBS / CBS)
+        // ✅ CORRIGIDO: Totais da Reforma Tributária seguindo schema oficial
         _Make_ReformaTribTot.set(this, {
-            vTotalIS: 0, // Total do Imposto Seletivo
-            vTotalIBS: 0, // Total do IBS
-            vTotalCBS: 0, // Total do CBS
-            vTotalCredPres: 0, // Total de Créditos Presumidos
-            vDifIS: 0, // Total diferido do IS
-            vDifIBS: 0, // Total diferido do IBS
-            vDifCBS: 0, // Total diferido do CBS
-            vMonoIS: 0, // Total monofásico IS
-            vMonoIBS: 0, // Total monofásico IBS
-            vMonoCBS: 0, // Total monofásico CBS
-            vRetIS: 0, // Total retido IS
-            vRetIBS: 0, // Total retido IBS
-            vRetCBS: 0 // Total retido CBS
+            // Grupo W31 - ISTot
+            vIS: 0,
+            // Grupo W34 - IBSCBSTot
+            vBCIBSCBS: 0,
+            vIBS: 0,
+            vCBS: 0,
+            vCredPres: 0,
+            vCredPresCondSus: 0,
+            vIBSMono: 0,
+            vCBSMono: 0,
+            vIBSMonoReten: 0,
+            vCBSMonoReten: 0,
+            vIBSMonoRet: 0,
+            vCBSMonoRet: 0,
+            // Diferimentos e devoluções
+            vDifIBSUF: 0,
+            vDifIBSMun: 0,
+            vDifCBS: 0,
+            vDevTribIBSUF: 0,
+            vDevTribIBSMun: 0,
+            vDevTribCBS: 0,
+            // Valores por ente
+            vIBSUF: 0,
+            vIBSMun: 0
         });
     }
     formatData(dataUsr = new Date()) {
@@ -130,8 +141,7 @@ class Make {
     }
     tagDest(obj) {
         __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.dest = {};
-        if (__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.ide.tpAmb == 2 && obj['xNome'] !== undefined)
-            obj['xNome'] = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+        //if (this.#NFe.infNFe.ide.tpAmb == 2 && obj['xNome'] !== undefined) obj['xNome'] = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
         Object.keys(obj).forEach(key => {
             __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.dest[key] = obj[key];
             if (key == "xNome" && __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.ide.mod == 55) {
@@ -607,7 +617,7 @@ class Make {
             __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.COFINS = {};
         __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.COFINS.COFINSST = {};
         Object.keys(obj).forEach(key => {
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.PIS.COFINSST[key] = obj[key];
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.COFINS.COFINSST[key] = obj[key];
         });
         //Calcular ICMSTot
         __classPrivateFieldGet(this, _Make_instances, "m", _Make_calICMSTot).call(this, obj);
@@ -623,6 +633,103 @@ class Make {
     tagProdImpostoDevol(index, obj) {
         throw "Não implementado!";
     }
+    // ============================================================================
+    // ✅ NOVOS MÉTODOS DA REFORMA TRIBUTÁRIA - SEGUINDO SCHEMA OFICIAL
+    // ============================================================================
+    /**
+     * ✅ CORRIGIDO: Imposto Seletivo (IS) - Grupo UB01 seguindo schema oficial
+     */
+    tagProdIS(index, data) {
+        if (!__classPrivateFieldGet(this, _Make_NFe, "f")?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+        if (!__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto = {};
+        }
+        const obj = __classPrivateFieldGet(this, _Make_instances, "m", _Make_equalizeISParameters).call(this, data);
+        // ✅ CORRIGIDO: Estrutura seguindo exatamente o schema oficial
+        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.IS = {
+            CSTIS: String(obj.CST).padStart(3, "0"),
+            cClassTribIS: obj.cClassTribIS ? String(obj.cClassTribIS).padStart(6, "0") : undefined,
+            vBCIS: __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vBC),
+            pIS: __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pIS, 4),
+            vIS: __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vIS)
+        };
+        // Campos opcionais para alíquota específica
+        if (obj.pISEspec) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.IS.pISEspec = __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pISEspec, 4);
+            if (obj.uTrib)
+                __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.IS.uTrib = obj.uTrib;
+            if (obj.qTrib)
+                __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.IS.qTrib = __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.qTrib, 4);
+        }
+        // Calcular totais da reforma tributária
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_calReformaTribTot).call(this, obj);
+    }
+    /**
+     * ✅ CORRIGIDO: IBS e CBS - Grupo UB12 seguindo schema oficial
+     */
+    tagProdIBSCBS(index, obj) {
+        if (!__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto = {};
+        }
+        const vBC = Number(obj.vBC ?? 0);
+        // Aliquotas IBS
+        const pIBSUF = Number(obj.pIBSUF ?? 0);
+        const pIBSMun = Number(obj.pIBSMun ?? 0);
+        // Cálculos IBS
+        const vIBSUF = ((vBC * pIBSUF) / 100).toFixed(2);
+        const vIBSMun = ((vBC * pIBSMun) / 100).toFixed(2);
+        const vIBS = (Number(vIBSUF) + Number(vIBSMun)).toFixed(2);
+        // Aliquota CBS
+        const pCBS = Number(obj.pCBS ?? 0);
+        const vCBS = ((vBC * pCBS) / 100).toFixed(2);
+        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].imposto.IBSCBS = {
+            CST: String(obj.CST ?? "000").padStart(3, "0"),
+            cClassTrib: obj.cClassTrib ? String(obj.cClassTrib).padStart(6, "0") : "000000",
+            gIBSCBS: {
+                vBC: vBC.toFixed(2),
+                gIBSUF: {
+                    pIBSUF: pIBSUF.toFixed(4),
+                    vIBSUF: vIBSUF,
+                },
+                gIBSMun: {
+                    pIBSMun: pIBSMun.toFixed(4),
+                    vIBSMun: vIBSMun,
+                },
+                vIBS: vIBS,
+                gCBS: {
+                    pCBS: pCBS.toFixed(4),
+                    vCBS: vCBS,
+                },
+            },
+        };
+    }
+    /**
+     * ✅ CORRIGIDO: Total do Item - Grupo VB01 seguindo schema oficial
+     */
+    tagTotalItem(index, data) {
+        if (!__classPrivateFieldGet(this, _Make_NFe, "f")?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+        // ✅ CORRIGIDO: Campo vItem diretamente no det, não em grupo separado
+        if (data.vItem !== null && data.vItem !== undefined) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].vItem = __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, data.vItem);
+        }
+    }
+    /**
+     * ✅ CORRIGIDO: Referenciamento de Item - Grupo VC01 seguindo schema oficial
+     */
+    tagRefItem(index, data) {
+        if (!__classPrivateFieldGet(this, _Make_NFe, "f")?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+        // ✅ CORRIGIDO: Estrutura seguindo exatamente o schema oficial
+        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det[index].DFeReferenciado = {
+            chaveAcesso: data.chaveAcesso,
+            nItem: data.nItem ? String(data.nItem) : undefined
+        };
+    }
     tagICMSTot(obj = null) {
         __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total = {
             ICMSTot: {}
@@ -637,18 +744,67 @@ class Make {
             });
         }
     }
-    // Totais da Reforma Tributária
-    tagTotaisReformaTributaria(obj) {
-        if (obj) {
-            Object.keys(obj).forEach(key => {
-                if (__classPrivateFieldGet(this, _Make_ReformaTribTot, "f").hasOwnProperty(key)) {
-                    __classPrivateFieldGet(this, _Make_ReformaTribTot, "f")[key] = obj[key];
-                }
+    /**
+     * ✅ CORRIGIDO: Totais da Reforma Tributária - Grupos W31 e W34 seguindo schema oficial
+     */
+    calcTotaisReformaTributaria() {
+        let ISTot = {};
+        let IBSCBSTot = {
+            vBCIBSCBS: 0,
+            gIBS: {
+                gIBSUF: { vDif: 0, vDevTrib: 0, vIBSUF: 0 },
+                gIBSMun: { vDif: 0, vDevTrib: 0, vIBSMun: 0 },
+                vIBS: 0,
+                vCredPres: 0,
+                vCredPresCondSus: 0,
+            },
+            gCBS: {
+                vDif: 0,
+                vDevTrib: 0,
+                vCBS: 0,
+                vCredPres: 0,
+                vCredPresCondSus: 0,
+            },
+        };
+        if (__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det.forEach((item) => {
+                const imposto = item.imposto?.IBSCBS?.gIBSCBS;
+                if (!imposto)
+                    return;
+                const vBC = Number(imposto.vBC || 0);
+                // Soma da base
+                IBSCBSTot.vBCIBSCBS = (Number(IBSCBSTot.vBCIBSCBS) + vBC).toFixed(2);
+                // IBS UF
+                IBSCBSTot.gIBS.gIBSUF.vIBSUF = (Number(IBSCBSTot.gIBS.gIBSUF.vIBSUF) +
+                    Number(imposto.gIBSUF?.vIBSUF || 0)).toFixed(2);
+                // IBS Mun
+                IBSCBSTot.gIBS.gIBSMun.vIBSMun = (Number(IBSCBSTot.gIBS.gIBSMun.vIBSMun) +
+                    Number(imposto.gIBSMun?.vIBSMun || 0)).toFixed(2);
+                // IBS Total (sempre soma das partes)
+                IBSCBSTot.gIBS.vIBS = (Number(IBSCBSTot.gIBS.gIBSUF.vIBSUF) +
+                    Number(IBSCBSTot.gIBS.gIBSMun.vIBSMun)).toFixed(2);
+                // CBS
+                IBSCBSTot.gCBS.vCBS = (Number(IBSCBSTot.gCBS.vCBS) +
+                    Number(imposto.gCBS?.vCBS || 0)).toFixed(2);
             });
         }
         if (!__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total)
             __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total = {};
-        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.ReformaTributariaTot = __classPrivateFieldGet(this, _Make_ReformaTribTot, "f");
+        if (Object.keys(ISTot).length > 0) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.ISTot = ISTot;
+        }
+        // Só adiciona IBSCBSTot se tiver valores
+        if (Number(IBSCBSTot.vBCIBSCBS) > 0 ||
+            Number(IBSCBSTot.gIBS.vIBS) > 0 ||
+            Number(IBSCBSTot.gCBS.vCBS) > 0) {
+            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.IBSCBSTot = IBSCBSTot;
+        }
+        // Valor total da NF com IBS/CBS/IS
+        const vNF = Number(__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.ICMSTot?.vNF || 0);
+        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.vNFTot = (vNF +
+            Number(IBSCBSTot.gIBS.vIBS || 0) +
+            Number(IBSCBSTot.gCBS.vCBS || 0) +
+            Number(ISTot.vIS || 0)).toFixed(2);
     }
     tagISSQNTot(obj) {
         throw "Não implementado!";
@@ -781,82 +937,9 @@ class Make {
     tagEntrega(obj) {
         throw "Ainda não configurado!";
     }
-    // Produtos e serviços (com suporte à Reforma Tributária)
-    tagDet(obj) {
-        if (!__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det)
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det = [];
-        const det = { prod: {}, imposto: {} };
-        // Produto
-        if (obj.prod) {
-            Object.keys(obj.prod).forEach(key => {
-                det.prod[key] = obj.prod[key];
-            });
-        }
-        // Impostos tradicionais (ICMS/IPI/PIS/COFINS etc.)
-        if (obj.imposto) {
-            det.imposto = obj.imposto;
-        }
-        // Imposto Seletivo (IS)
-        if (obj.IS) {
-            det.imposto.IS = obj.IS;
-        }
-        // IBS
-        if (obj.IBS) {
-            det.imposto.IBS = obj.IBS;
-        }
-        // CBS
-        if (obj.CBS) {
-            det.imposto.CBS = obj.CBS;
-        }
-        // Créditos Presumidos
-        if (obj.CredPres) {
-            det.imposto.CredPres = obj.CredPres;
-        }
-        // Diferimento
-        if (obj.Dif) {
-            det.imposto.Dif = obj.Dif;
-        }
-        // Monofásico
-        if (obj.Mono) {
-            det.imposto.Mono = obj.Mono;
-        }
-        // Retenções
-        if (obj.Ret) {
-            det.imposto.Ret = obj.Ret;
-        }
-        __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det.push(det);
-    }
-    // Calcula totais da Reforma Tributária com base nos itens
-    // Calcula totais da Reforma Tributária com base nos itens (compatível com layout SEFAZ)
-    calcTotaisReformaTributaria() {
-        let ISTot = {};
-        let IBSCBSTot = {};
-        if (__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det) {
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.det.forEach((item) => {
-                if (item.imposto?.IS?.vIS) {
-                    ISTot.vTotIS = (Number(ISTot.vTotIS || 0) + Number(item.imposto.IS.vIS)).toFixed(2);
-                }
-                if (item.imposto?.IBS?.vIBS) {
-                    IBSCBSTot.vTotIBS = (Number(IBSCBSTot.vTotIBS || 0) + Number(item.imposto.IBS.vIBS)).toFixed(2);
-                }
-                if (item.imposto?.CBS?.vCBS) {
-                    IBSCBSTot.vTotCBS = (Number(IBSCBSTot.vTotCBS || 0) + Number(item.imposto.CBS.vCBS)).toFixed(2);
-                }
-                if (item.imposto?.CredPres?.vCredPresIBS) {
-                    IBSCBSTot.vTotCredPres = (Number(IBSCBSTot.vTotCredPres || 0) + Number(item.imposto.CredPres.vCredPresIBS)).toFixed(2);
-                }
-                if (item.imposto?.CredPres?.vCredPresCBS) {
-                    IBSCBSTot.vTotCredPres = (Number(IBSCBSTot.vTotCredPres || 0) + Number(item.imposto.CredPres.vCredPresCBS)).toFixed(2);
-                }
-            });
-        }
-        if (!__classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total)
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total = {};
-        if (Object.keys(ISTot).length > 0)
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.ISTot = ISTot;
-        if (Object.keys(IBSCBSTot).length > 0)
-            __classPrivateFieldGet(this, _Make_NFe, "f").infNFe.total.IBSCBSTot = IBSCBSTot;
-    }
+    // ============================================================================
+    // GERADORES DE XML PARA IMPOSTOS EXISTENTES (manter como está)
+    // ============================================================================
     generateICMS00(obj) {
         const icms00 = {};
         __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, icms00, 'orig', obj.orig, true);
@@ -1167,39 +1250,39 @@ class Make {
         return obj;
     }
     generateCOFINSAliq(obj) {
-        const confinsAliq = {};
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsAliq, 'CST', obj.CST, true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsAliq, 'vBC', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vBC), true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsAliq, 'pCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pCOFINS, 4), true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsAliq, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), true);
-        return confinsAliq;
+        const cofinsAliq = {};
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsAliq, 'CST', obj.CST, true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsAliq, 'vBC', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vBC), true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsAliq, 'pCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pCOFINS, 4), true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsAliq, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), true);
+        return cofinsAliq;
     }
     generateCOFINSQtde(obj) {
-        const confinsQtde = {};
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsQtde, 'CST', obj.CST, true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsQtde, 'qBCProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.qBCProd, 4), true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsQtde, 'vAliqProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vAliqProd, 4), true);
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsQtde, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), true);
-        return confinsQtde;
+        const cofinsQtde = {};
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsQtde, 'CST', obj.CST, true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsQtde, 'qBCProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.qBCProd, 4), true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsQtde, 'vAliqProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vAliqProd, 4), true);
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsQtde, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), true);
+        return cofinsQtde;
     }
     generateCOFINSNT(obj) {
-        const confinsNT = {};
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsNT, 'CST', obj.CST, true);
-        return confinsNT;
+        const cofinsNT = {};
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsNT, 'CST', obj.CST, true);
+        return cofinsNT;
     }
     generateCOFINSOutr(obj) {
-        const confinsOutr = {};
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'CST', obj.CST, true);
+        const cofinsOutr = {};
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'CST', obj.CST, true);
         if (obj.qBCProd === null || obj.qBCProd === undefined) {
-            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'vBC', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vBC), obj.vBC !== null && obj.vBC !== undefined);
-            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'pCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pCOFINS, 4), obj.pCOFINS !== null && obj.pCOFINS !== undefined);
+            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'vBC', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vBC), obj.vBC !== null && obj.vBC !== undefined);
+            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'pCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.pCOFINS, 4), obj.pCOFINS !== null && obj.pCOFINS !== undefined);
         }
         else {
-            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'qBCProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.qBCProd, 4), obj.qBCProd !== null && obj.qBCProd !== undefined);
-            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'vAliqProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vAliqProd, 4), obj.vAliqProd !== null && obj.vAliqProd !== undefined);
+            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'qBCProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.qBCProd, 4), obj.qBCProd !== null && obj.qBCProd !== undefined);
+            __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'vAliqProd', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vAliqProd, 4), obj.vAliqProd !== null && obj.vAliqProd !== undefined);
         }
-        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, confinsOutr, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), obj.vCOFINS !== null && obj.vCOFINS !== undefined);
-        return confinsOutr;
+        __classPrivateFieldGet(this, _Make_instances, "m", _Make_addChildJS).call(this, cofinsOutr, 'vCOFINS', __classPrivateFieldGet(this, _Make_instances, "m", _Make_conditionalNumberFormatting).call(this, obj.vCOFINS), obj.vCOFINS !== null && obj.vCOFINS !== undefined);
+        return cofinsOutr;
     }
     xml() {
         if (__classPrivateFieldGet(this, _Make_NFe, "f").infNFe[`@Id`] == null)
@@ -1273,6 +1356,59 @@ _Make_NFe = new WeakMap(), _Make_ICMSTot = new WeakMap(), _Make_ReformaTribTot =
         }
     }
     return obj;
+}, _Make_equalizeISParameters = function _Make_equalizeISParameters(obj) {
+    const possible = [
+        'CST', 'cClassTribIS', 'vBC', 'pIS', 'vIS', 'pISEspec', 'uTrib', 'qTrib'
+    ];
+    for (const key of possible) {
+        if (obj[key] === undefined) {
+            obj[key] = null;
+        }
+    }
+    return obj;
+}, _Make_equalizeIBSCBSParameters = function _Make_equalizeIBSCBSParameters(obj) {
+    const possible = [
+        'CST', 'cClassTrib', 'vBC', 'pIBSUF', 'vIBSUF', 'pIBSMun', 'vIBSMun',
+        'pCBS', 'vCBS', 'vTribOpIBSUF', 'vTribOpIBSMun', 'vTribOpCBS',
+        'vIBSCredPres', 'cCredPresIBS', 'pCredPresIBS', 'vIBSCredPresCondSus',
+        'vCBSCredPres', 'cCredPresCBS', 'pCredPresCBS', 'vCBSCredPresCondSus',
+        'isMonofasico', 'qBCMono', 'adRemIBS', 'adRemCBS', 'vIBSMono', 'vCBSMono',
+        'vTotIBSMonoItem', 'vTotCBSMonoItem'
+    ];
+    for (const key of possible) {
+        if (obj[key] === undefined) {
+            obj[key] = null;
+        }
+    }
+    return obj;
+}, _Make_calReformaTribTot = function _Make_calReformaTribTot(obj) {
+    // Somar valores dos novos tributos
+    if (obj.vIS)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIS += parseFloat(obj.vIS) || 0;
+    if (obj.vBC)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vBCIBSCBS += parseFloat(obj.vBC) || 0;
+    if (obj.vIBSUF)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBSUF += parseFloat(obj.vIBSUF) || 0;
+    if (obj.vIBSMun)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBSMun += parseFloat(obj.vIBSMun) || 0;
+    if (obj.vCBS)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCBS += parseFloat(obj.vCBS) || 0;
+    // Calcular total do IBS (UF + Município)
+    __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBS = __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBSUF + __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBSMun;
+    // Créditos presumidos
+    if (obj.vIBSCredPres)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCredPres += parseFloat(obj.vIBSCredPres) || 0;
+    if (obj.vCBSCredPres)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCredPres += parseFloat(obj.vCBSCredPres) || 0;
+    if (obj.vIBSCredPresCondSus)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCredPresCondSus += parseFloat(obj.vIBSCredPresCondSus) || 0;
+    if (obj.vCBSCredPresCondSus)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCredPresCondSus += parseFloat(obj.vCBSCredPresCondSus) || 0;
+    // Monofásicos
+    if (obj.vIBSMono)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vIBSMono += parseFloat(obj.vIBSMono) || 0;
+    if (obj.vCBSMono)
+        __classPrivateFieldGet(this, _Make_ReformaTribTot, "f").vCBSMono += parseFloat(obj.vCBSMono) || 0;
 }, _Make_addChildJS = function _Make_addChildJS(obj, key, value, required) {
     if (required || (value !== null && value !== undefined && value !== '')) {
         obj[key] = value;
@@ -1294,6 +1430,7 @@ _Make_NFe = new WeakMap(), _Make_ICMSTot = new WeakMap(), _Make_ReformaTribTot =
     }
     return obj;
 }, _Make_calICMSTot = function _Make_calICMSTot(obj) {
+    // Função existente para calcular totais do ICMS
     Object.keys(obj).map(key => {
         if (__classPrivateFieldGet(this, _Make_ICMSTot, "f")[key] !== undefined) {
             __classPrivateFieldGet(this, _Make_ICMSTot, "f")[key] += (obj[key]) * 1;

@@ -8,7 +8,8 @@
 			<xs:sequence>
 				<xs:element name="descEvento">
 					<xs:annotation>
-						<xs:documentation>Descrição do Evento: "Confirmacao de Recebimento"</xs:documentation>
+						<xs:documentation>Descrição do Evento:
+											 “Confirmacao de Recebimento"</xs:documentation>
 					</xs:annotation>
 					<xs:simpleType>
 						<xs:restriction base="xs:string">

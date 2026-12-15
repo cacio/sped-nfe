@@ -2,6 +2,15 @@
 <xs:schema xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns="http://www.portalfiscal.inf.br/nfe" targetNamespace="http://www.portalfiscal.inf.br/nfe" elementFormDefault="qualified" attributeFormDefault="unqualified">
 	<xs:import namespace="http://www.w3.org/2000/09/xmldsig#" schemaLocation="xmldsig-core-schema_v1.01.xsd"/>
 	<xs:include schemaLocation="tiposBasico_v3.10.xsd"/>
+	<xs:simpleType name="TVerEvento">
+		<xs:annotation>
+			<xs:documentation>Versão do Tipo do Evento</xs:documentation>
+		</xs:annotation>
+		<xs:restriction base="xs:string">
+			<xs:whiteSpace value="preserve"/>
+			<xs:pattern value="[0-9]{1,2}\.[0-9]{1,2}"/>
+		</xs:restriction>
+	</xs:simpleType> 
 	<xs:element name="envEvento">
         <xs:complexType>
 			<xs:sequence>
@@ -219,13 +228,4 @@
 			<xs:attribute name="versao" type="TVerEvento" use="required" />
         </xs:complexType>
 	</xs:element>
-	<xs:simpleType name="TVerEvento">
-		<xs:annotation>
-			<xs:documentation>Versão do Tipo do Evento</xs:documentation>
-		</xs:annotation>
-		<xs:restriction base="xs:string">
-			<xs:whiteSpace value="preserve"/>
-			<xs:pattern value="[0-9]{1,2}\.[0-9]{1,2}"/>
-		</xs:restriction>
-	</xs:simpleType>
 </xs:schema>

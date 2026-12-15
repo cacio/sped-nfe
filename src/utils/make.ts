@@ -1,4 +1,3 @@
-
 import { XMLParser, XMLBuilder, XMLValidator } from "fast-xml-parser";
 import { urlEventos } from "./eventos.js"
 import { cUF2UF } from "./extras.js"
@@ -36,21 +35,35 @@ class Make {
         vNF: 0
     };
 
-    // Totais da Reforma Tributária (IS / IBS / CBS)
+    // ✅ CORRIGIDO: Totais da Reforma Tributária seguindo schema oficial
     #ReformaTribTot: Record<string, number> = {
-        vTotalIS: 0,        // Total do Imposto Seletivo
-        vTotalIBS: 0,       // Total do IBS
-        vTotalCBS: 0,       // Total do CBS
-        vTotalCredPres: 0,  // Total de Créditos Presumidos
-        vDifIS: 0,          // Total diferido do IS
-        vDifIBS: 0,         // Total diferido do IBS
-        vDifCBS: 0,         // Total diferido do CBS
-        vMonoIS: 0,         // Total monofásico IS
-        vMonoIBS: 0,        // Total monofásico IBS
-        vMonoCBS: 0,        // Total monofásico CBS
-        vRetIS: 0,          // Total retido IS
-        vRetIBS: 0,         // Total retido IBS
-        vRetCBS: 0          // Total retido CBS
+        // Grupo W31 - ISTot
+        vIS: 0,
+
+        // Grupo W34 - IBSCBSTot
+        vBCIBSCBS: 0,
+        vIBS: 0,
+        vCBS: 0,
+        vCredPres: 0,
+        vCredPresCondSus: 0,
+        vIBSMono: 0,
+        vCBSMono: 0,
+        vIBSMonoReten: 0,
+        vCBSMonoReten: 0,
+        vIBSMonoRet: 0,
+        vCBSMonoRet: 0,
+
+        // Diferimentos e devoluções
+        vDifIBSUF: 0,
+        vDifIBSMun: 0,
+        vDifCBS: 0,
+        vDevTribIBSUF: 0,
+        vDevTribIBSMun: 0,
+        vDevTribCBS: 0,
+
+        // Valores por ente
+        vIBSUF: 0,
+        vIBSMun: 0
     };
 
     formatData(dataUsr = new Date()) {
@@ -137,7 +150,7 @@ class Make {
 
     tagDest(obj: any) {
         this.#NFe.infNFe.dest = {};
-        if (this.#NFe.infNFe.ide.tpAmb == 2 && obj['xNome'] !== undefined) obj['xNome'] = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+        //if (this.#NFe.infNFe.ide.tpAmb == 2 && obj['xNome'] !== undefined) obj['xNome'] = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
         Object.keys(obj).forEach(key => {
             this.#NFe.infNFe.dest[key] = obj[key];
             if (key == "xNome" && this.#NFe.infNFe.ide.mod == 55) {
@@ -354,7 +367,6 @@ class Make {
         }
     }
 
-
     tagProdICMSPart(index: number, obj: any) {
         if (this.#NFe.infNFe.det[index].imposto.ICMS === undefined) this.#NFe.infNFe.det[index].imposto.ICMS = {};
 
@@ -428,7 +440,6 @@ class Make {
         //Calcular ICMSTot
         this.#calICMSTot(obj);
     }
-
 
     tagProdICMSUFDest(index: number, obj: any) {
         console.log(this.#NFe.infNFe.total)
@@ -504,7 +515,6 @@ class Make {
 
         this.#calICMSTot(obj); // opcional se considerar IPI no total
     }
-
 
     tagProdII(index: number, obj: any) {
         if (this.#NFe.infNFe.det[index].imposto.II === undefined) this.#NFe.infNFe.det[index].imposto.II = {};
@@ -596,7 +606,6 @@ class Make {
             this.#NFe.infNFe.det[index].imposto.PISST[key] = obj[key];
         });
 
-
         //Calcular ICMSTot
         this.#calICMSTot(obj);
     }
@@ -680,7 +689,7 @@ class Make {
 
         this.#NFe.infNFe.det[index].imposto.COFINS.COFINSST = {};
         Object.keys(obj).forEach(key => {
-            this.#NFe.infNFe.det[index].imposto.PIS.COFINSST[key] = obj[key];
+            this.#NFe.infNFe.det[index].imposto.COFINS.COFINSST[key] = obj[key];
         });
 
         //Calcular ICMSTot
@@ -701,6 +710,124 @@ class Make {
         throw "Não implementado!";
     }
 
+    // ============================================================================
+    // ✅ NOVOS MÉTODOS DA REFORMA TRIBUTÁRIA - SEGUINDO SCHEMA OFICIAL
+    // ============================================================================
+
+    /**
+     * ✅ CORRIGIDO: Imposto Seletivo (IS) - Grupo UB01 seguindo schema oficial
+     */
+    tagProdIS(index: number, data: any) {
+        if (!this.#NFe?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+
+        if (!this.#NFe.infNFe.det[index].imposto) {
+            this.#NFe.infNFe.det[index].imposto = {};
+        }
+
+        const obj = this.#equalizeISParameters(data);
+
+        // ✅ CORRIGIDO: Estrutura seguindo exatamente o schema oficial
+        this.#NFe.infNFe.det[index].imposto.IS = {
+            CSTIS: String(obj.CST).padStart(3, "0"),
+            cClassTribIS: obj.cClassTribIS ? String(obj.cClassTribIS).padStart(6, "0") : undefined,
+            vBCIS: this.#conditionalNumberFormatting(obj.vBC),
+            pIS: this.#conditionalNumberFormatting(obj.pIS, 4),
+            vIS: this.#conditionalNumberFormatting(obj.vIS)
+        };
+
+        // Campos opcionais para alíquota específica
+        if (obj.pISEspec) {
+            this.#NFe.infNFe.det[index].imposto.IS.pISEspec = this.#conditionalNumberFormatting(obj.pISEspec, 4);
+            if (obj.uTrib) this.#NFe.infNFe.det[index].imposto.IS.uTrib = obj.uTrib;
+            if (obj.qTrib) this.#NFe.infNFe.det[index].imposto.IS.qTrib = this.#conditionalNumberFormatting(obj.qTrib, 4);
+        }
+
+        // Calcular totais da reforma tributária
+        this.#calReformaTribTot(obj);
+    }
+
+    /**
+     * ✅ CORRIGIDO: IBS e CBS - Grupo UB12 seguindo schema oficial
+     */
+    tagProdIBSCBS(index: number, obj: any) {
+        if (!this.#NFe.infNFe.det[index].imposto) {
+            this.#NFe.infNFe.det[index].imposto = {};
+        }
+
+        const vBC = Number(obj.vBC ?? 0);
+
+        // Aliquotas IBS
+        const pIBSUF = Number(obj.pIBSUF ?? 0);
+        const pIBSMun = Number(obj.pIBSMun ?? 0);
+
+        // Cálculos IBS
+        const vIBSUF = ((vBC * pIBSUF) / 100).toFixed(2);
+        const vIBSMun = ((vBC * pIBSMun) / 100).toFixed(2);
+        const vIBS = (Number(vIBSUF) + Number(vIBSMun)).toFixed(2);
+
+        // Aliquota CBS
+        const pCBS = Number(obj.pCBS ?? 0);
+        const vCBS = ((vBC * pCBS) / 100).toFixed(2);
+
+        this.#NFe.infNFe.det[index].imposto.IBSCBS = {
+            CST: String(obj.CST ?? "000").padStart(3, "0"),
+            cClassTrib: obj.cClassTrib ? String(obj.cClassTrib).padStart(6, "0") : "000000",
+
+            gIBSCBS: {
+                vBC: vBC.toFixed(2),
+
+                gIBSUF: {
+                    pIBSUF: pIBSUF.toFixed(4),
+                    vIBSUF: vIBSUF,
+                },
+
+                gIBSMun: {
+                    pIBSMun: pIBSMun.toFixed(4),
+                    vIBSMun: vIBSMun,
+                },
+
+                vIBS: vIBS,
+
+                gCBS: {
+                    pCBS: pCBS.toFixed(4),
+                    vCBS: vCBS,
+                },
+            },
+        };
+    }
+
+
+    /**
+     * ✅ CORRIGIDO: Total do Item - Grupo VB01 seguindo schema oficial
+     */
+    tagTotalItem(index: number, data: any) {
+        if (!this.#NFe?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+
+        // ✅ CORRIGIDO: Campo vItem diretamente no det, não em grupo separado
+        if (data.vItem !== null && data.vItem !== undefined) {
+            this.#NFe.infNFe.det[index].vItem = this.#conditionalNumberFormatting(data.vItem);
+        }
+    }
+
+    /**
+     * ✅ CORRIGIDO: Referenciamento de Item - Grupo VC01 seguindo schema oficial
+     */
+    tagRefItem(index: number, data: any) {
+        if (!this.#NFe?.infNFe?.det?.[index]) {
+            throw new Error(`Produto na posição ${index} não existe em infNFe.det`);
+        }
+
+        // ✅ CORRIGIDO: Estrutura seguindo exatamente o schema oficial
+        this.#NFe.infNFe.det[index].DFeReferenciado = {
+            chaveAcesso: data.chaveAcesso,
+            nItem: data.nItem ? String(data.nItem) : undefined
+        };
+    }
+
     tagICMSTot(obj = null) {
         this.#NFe.infNFe.total = {
             ICMSTot: {}
@@ -717,19 +844,91 @@ class Make {
         }
     }
 
-    // Totais da Reforma Tributária
-    tagTotaisReformaTributaria(obj?: any) {
-        if (obj) {
-            Object.keys(obj).forEach(key => {
-                if (this.#ReformaTribTot.hasOwnProperty(key)) {
-                    this.#ReformaTribTot[key] = obj[key];
-                }
+    /**
+     * ✅ CORRIGIDO: Totais da Reforma Tributária - Grupos W31 e W34 seguindo schema oficial
+     */
+    calcTotaisReformaTributaria() {
+        let ISTot: any = {};
+        let IBSCBSTot: any = {
+            vBCIBSCBS: 0,
+            gIBS: {
+                gIBSUF: { vDif: 0, vDevTrib: 0, vIBSUF: 0 },
+                gIBSMun: { vDif: 0, vDevTrib: 0, vIBSMun: 0 },
+                vIBS: 0,
+                vCredPres: 0,
+                vCredPresCondSus: 0,
+            },
+            gCBS: {
+                vDif: 0,
+                vDevTrib: 0,
+                vCBS: 0,
+                vCredPres: 0,
+                vCredPresCondSus: 0,
+            },
+        };
+
+        if (this.#NFe.infNFe.det) {
+            this.#NFe.infNFe.det.forEach((item: any) => {
+                const imposto = item.imposto?.IBSCBS?.gIBSCBS;
+                if (!imposto) return;
+
+                const vBC = Number(imposto.vBC || 0);
+
+                // Soma da base
+                IBSCBSTot.vBCIBSCBS = (
+                    Number(IBSCBSTot.vBCIBSCBS) + vBC
+                ).toFixed(2);
+
+                // IBS UF
+                IBSCBSTot.gIBS.gIBSUF.vIBSUF = (
+                    Number(IBSCBSTot.gIBS.gIBSUF.vIBSUF) +
+                    Number(imposto.gIBSUF?.vIBSUF || 0)
+                ).toFixed(2);
+
+                // IBS Mun
+                IBSCBSTot.gIBS.gIBSMun.vIBSMun = (
+                    Number(IBSCBSTot.gIBS.gIBSMun.vIBSMun) +
+                    Number(imposto.gIBSMun?.vIBSMun || 0)
+                ).toFixed(2);
+
+                // IBS Total (sempre soma das partes)
+                IBSCBSTot.gIBS.vIBS = (
+                    Number(IBSCBSTot.gIBS.gIBSUF.vIBSUF) +
+                    Number(IBSCBSTot.gIBS.gIBSMun.vIBSMun)
+                ).toFixed(2);
+
+                // CBS
+                IBSCBSTot.gCBS.vCBS = (
+                    Number(IBSCBSTot.gCBS.vCBS) +
+                    Number(imposto.gCBS?.vCBS || 0)
+                ).toFixed(2);
             });
         }
-        if (!this.#NFe.infNFe.total) this.#NFe.infNFe.total = {};
-        this.#NFe.infNFe.total.ReformaTributariaTot = this.#ReformaTribTot;
-    }
 
+        if (!this.#NFe.infNFe.total) this.#NFe.infNFe.total = {};
+
+        if (Object.keys(ISTot).length > 0) {
+            this.#NFe.infNFe.total.ISTot = ISTot;
+        }
+
+        // Só adiciona IBSCBSTot se tiver valores
+        if (
+            Number(IBSCBSTot.vBCIBSCBS) > 0 ||
+            Number(IBSCBSTot.gIBS.vIBS) > 0 ||
+            Number(IBSCBSTot.gCBS.vCBS) > 0
+        ) {
+            this.#NFe.infNFe.total.IBSCBSTot = IBSCBSTot;
+        }
+
+        // Valor total da NF com IBS/CBS/IS
+        const vNF = Number(this.#NFe.infNFe.total.ICMSTot?.vNF || 0);
+        this.#NFe.infNFe.total.vNFTot = (
+            vNF +
+            Number(IBSCBSTot.gIBS.vIBS || 0) +
+            Number(IBSCBSTot.gCBS.vCBS || 0) +
+            Number(ISTot.vIS || 0)
+        ).toFixed(2);
+    }
 
     tagISSQNTot(obj: any) {
         throw "Não implementado!";
@@ -738,7 +937,6 @@ class Make {
     tagRetTrib(obj: any) {
         throw "Não implementado!";
     }
-
 
     tagTransp(obj: any) {
         this.#NFe.infNFe.transp = {};
@@ -819,7 +1017,6 @@ class Make {
         return this;
     }
 
-
     //tagpag()
     tagTroco(obj: any) {
         if (this.#NFe.infNFe.pag === undefined) this.#NFe.infNFe.pag = {};
@@ -885,8 +1082,6 @@ class Make {
         });
     }
 
-
-
     //Endereço para retirada
     tagRetiEnder(obj: any) {
         throw "Ainda não configurado!";
@@ -897,92 +1092,6 @@ class Make {
         throw "Ainda não configurado!";
     }
 
-    // Produtos e serviços (com suporte à Reforma Tributária)
-    tagDet(obj: any) {
-        if (!this.#NFe.infNFe.det) this.#NFe.infNFe.det = [];
-
-        const det: any = { prod: {}, imposto: {} };
-
-        // Produto
-        if (obj.prod) {
-            Object.keys(obj.prod).forEach(key => {
-                det.prod[key] = obj.prod[key];
-            });
-        }
-
-        // Impostos tradicionais (ICMS/IPI/PIS/COFINS etc.)
-        if (obj.imposto) {
-            det.imposto = obj.imposto;
-        }
-
-        // Imposto Seletivo (IS)
-        if (obj.IS) {
-            det.imposto.IS = obj.IS;
-        }
-
-        // IBS
-        if (obj.IBS) {
-            det.imposto.IBS = obj.IBS;
-        }
-
-        // CBS
-        if (obj.CBS) {
-            det.imposto.CBS = obj.CBS;
-        }
-
-        // Créditos Presumidos
-        if (obj.CredPres) {
-            det.imposto.CredPres = obj.CredPres;
-        }
-
-        // Diferimento
-        if (obj.Dif) {
-            det.imposto.Dif = obj.Dif;
-        }
-
-        // Monofásico
-        if (obj.Mono) {
-            det.imposto.Mono = obj.Mono;
-        }
-
-        // Retenções
-        if (obj.Ret) {
-            det.imposto.Ret = obj.Ret;
-        }
-
-        this.#NFe.infNFe.det.push(det);
-    }
-
-    // Calcula totais da Reforma Tributária com base nos itens
-    // Calcula totais da Reforma Tributária com base nos itens (compatível com layout SEFAZ)
-    calcTotaisReformaTributaria() {
-        let ISTot: any = {};
-        let IBSCBSTot: any = {};
-
-        if (this.#NFe.infNFe.det) {
-            this.#NFe.infNFe.det.forEach((item: any) => {
-                if (item.imposto?.IS?.vIS) {
-                    ISTot.vTotIS = (Number(ISTot.vTotIS || 0) + Number(item.imposto.IS.vIS)).toFixed(2);
-                }
-                if (item.imposto?.IBS?.vIBS) {
-                    IBSCBSTot.vTotIBS = (Number(IBSCBSTot.vTotIBS || 0) + Number(item.imposto.IBS.vIBS)).toFixed(2);
-                }
-                if (item.imposto?.CBS?.vCBS) {
-                    IBSCBSTot.vTotCBS = (Number(IBSCBSTot.vTotCBS || 0) + Number(item.imposto.CBS.vCBS)).toFixed(2);
-                }
-                if (item.imposto?.CredPres?.vCredPresIBS) {
-                    IBSCBSTot.vTotCredPres = (Number(IBSCBSTot.vTotCredPres || 0) + Number(item.imposto.CredPres.vCredPresIBS)).toFixed(2);
-                }
-                if (item.imposto?.CredPres?.vCredPresCBS) {
-                    IBSCBSTot.vTotCredPres = (Number(IBSCBSTot.vTotCredPres || 0) + Number(item.imposto.CredPres.vCredPresCBS)).toFixed(2);
-                }
-            });
-        }
-
-        if (!this.#NFe.infNFe.total) this.#NFe.infNFe.total = {};
-        if (Object.keys(ISTot).length > 0) this.#NFe.infNFe.total.ISTot = ISTot;
-        if (Object.keys(IBSCBSTot).length > 0) this.#NFe.infNFe.total.IBSCBSTot = IBSCBSTot;
-    }
     //Sistema gera a chave da nota fiscal
     #gerarChaveNFe() {
         const chaveSemDV =
@@ -1052,11 +1161,73 @@ class Make {
         return obj;
     }
 
+    // ============================================================================
+    // ✅ NOVOS MÉTODOS AUXILIARES DA REFORMA TRIBUTÁRIA - CORRIGIDOS
+    // ============================================================================
+
+    #equalizeISParameters(obj: any) {
+        const possible = [
+            'CST', 'cClassTribIS', 'vBC', 'pIS', 'vIS', 'pISEspec', 'uTrib', 'qTrib'
+        ];
+
+        for (const key of possible) {
+            if (obj[key] === undefined) {
+                obj[key] = null;
+            }
+        }
+        return obj;
+    }
+
+    #equalizeIBSCBSParameters(obj: any) {
+        const possible = [
+            'CST', 'cClassTrib', 'vBC', 'pIBSUF', 'vIBSUF', 'pIBSMun', 'vIBSMun',
+            'pCBS', 'vCBS', 'vTribOpIBSUF', 'vTribOpIBSMun', 'vTribOpCBS',
+            'vIBSCredPres', 'cCredPresIBS', 'pCredPresIBS', 'vIBSCredPresCondSus',
+            'vCBSCredPres', 'cCredPresCBS', 'pCredPresCBS', 'vCBSCredPresCondSus',
+            'isMonofasico', 'qBCMono', 'adRemIBS', 'adRemCBS', 'vIBSMono', 'vCBSMono',
+            'vTotIBSMonoItem', 'vTotCBSMonoItem'
+        ];
+
+        for (const key of possible) {
+            if (obj[key] === undefined) {
+                obj[key] = null;
+            }
+        }
+        return obj;
+    }
+
+    // ✅ CORRIGIDO: Método para calcular totais da reforma tributária
+    #calReformaTribTot(obj: any) {
+        // Somar valores dos novos tributos
+        if (obj.vIS) this.#ReformaTribTot.vIS += parseFloat(obj.vIS) || 0;
+        if (obj.vBC) this.#ReformaTribTot.vBCIBSCBS += parseFloat(obj.vBC) || 0;
+        if (obj.vIBSUF) this.#ReformaTribTot.vIBSUF += parseFloat(obj.vIBSUF) || 0;
+        if (obj.vIBSMun) this.#ReformaTribTot.vIBSMun += parseFloat(obj.vIBSMun) || 0;
+        if (obj.vCBS) this.#ReformaTribTot.vCBS += parseFloat(obj.vCBS) || 0;
+
+        // Calcular total do IBS (UF + Município)
+        this.#ReformaTribTot.vIBS = this.#ReformaTribTot.vIBSUF + this.#ReformaTribTot.vIBSMun;
+
+        // Créditos presumidos
+        if (obj.vIBSCredPres) this.#ReformaTribTot.vCredPres += parseFloat(obj.vIBSCredPres) || 0;
+        if (obj.vCBSCredPres) this.#ReformaTribTot.vCredPres += parseFloat(obj.vCBSCredPres) || 0;
+        if (obj.vIBSCredPresCondSus) this.#ReformaTribTot.vCredPresCondSus += parseFloat(obj.vIBSCredPresCondSus) || 0;
+        if (obj.vCBSCredPresCondSus) this.#ReformaTribTot.vCredPresCondSus += parseFloat(obj.vCBSCredPresCondSus) || 0;
+
+        // Monofásicos
+        if (obj.vIBSMono) this.#ReformaTribTot.vIBSMono += parseFloat(obj.vIBSMono) || 0;
+        if (obj.vCBSMono) this.#ReformaTribTot.vCBSMono += parseFloat(obj.vCBSMono) || 0;
+    }
+
     #addChildJS(obj: Record<string, any>, key: string, value: any, required: boolean) {
         if (required || (value !== null && value !== undefined && value !== '')) {
             obj[key] = value;
         }
     }
+
+    // ============================================================================
+    // GERADORES DE XML PARA IMPOSTOS EXISTENTES (manter como está)
+    // ============================================================================
 
     generateICMS00(obj: any): Record<string, any> {
         const icms00: Record<string, any> = {};
@@ -1350,6 +1521,7 @@ class Make {
         }
         return obj;
     }
+
     generatePISAliq(obj: any): Record<string, any> {
         const pisAliq: Record<string, any> = {};
         this.#addChildJS(pisAliq, 'CST', obj.CST, true);
@@ -1410,43 +1582,52 @@ class Make {
     }
 
     generateCOFINSAliq(obj: any): Record<string, any> {
-        const confinsAliq: Record<string, any> = {};
-        this.#addChildJS(confinsAliq, 'CST', obj.CST, true);
-        this.#addChildJS(confinsAliq, 'vBC', this.#conditionalNumberFormatting(obj.vBC), true);
-        this.#addChildJS(confinsAliq, 'pCOFINS', this.#conditionalNumberFormatting(obj.pCOFINS, 4), true);
-        this.#addChildJS(confinsAliq, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), true);
-        return confinsAliq;
+        const cofinsAliq: Record<string, any> = {};
+        this.#addChildJS(cofinsAliq, 'CST', obj.CST, true);
+        this.#addChildJS(cofinsAliq, 'vBC', this.#conditionalNumberFormatting(obj.vBC), true);
+        this.#addChildJS(cofinsAliq, 'pCOFINS', this.#conditionalNumberFormatting(obj.pCOFINS, 4), true);
+        this.#addChildJS(cofinsAliq, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), true);
+        return cofinsAliq;
     }
 
     generateCOFINSQtde(obj: any): Record<string, any> {
-        const confinsQtde: Record<string, any> = {};
-        this.#addChildJS(confinsQtde, 'CST', obj.CST, true);
-        this.#addChildJS(confinsQtde, 'qBCProd', this.#conditionalNumberFormatting(obj.qBCProd, 4), true);
-        this.#addChildJS(confinsQtde, 'vAliqProd', this.#conditionalNumberFormatting(obj.vAliqProd, 4), true);
-        this.#addChildJS(confinsQtde, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), true);
-        return confinsQtde;
+        const cofinsQtde: Record<string, any> = {};
+        this.#addChildJS(cofinsQtde, 'CST', obj.CST, true);
+        this.#addChildJS(cofinsQtde, 'qBCProd', this.#conditionalNumberFormatting(obj.qBCProd, 4), true);
+        this.#addChildJS(cofinsQtde, 'vAliqProd', this.#conditionalNumberFormatting(obj.vAliqProd, 4), true);
+        this.#addChildJS(cofinsQtde, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), true);
+        return cofinsQtde;
     }
 
     generateCOFINSNT(obj: any): Record<string, any> {
-        const confinsNT: Record<string, any> = {};
-        this.#addChildJS(confinsNT, 'CST', obj.CST, true);
-        return confinsNT;
+        const cofinsNT: Record<string, any> = {};
+        this.#addChildJS(cofinsNT, 'CST', obj.CST, true);
+        return cofinsNT;
     }
 
     generateCOFINSOutr(obj: any): Record<string, any> {
-        const confinsOutr: Record<string, any> = {};
-        this.#addChildJS(confinsOutr, 'CST', obj.CST, true);
+        const cofinsOutr: Record<string, any> = {};
+        this.#addChildJS(cofinsOutr, 'CST', obj.CST, true);
 
         if (obj.qBCProd === null || obj.qBCProd === undefined) {
-            this.#addChildJS(confinsOutr, 'vBC', this.#conditionalNumberFormatting(obj.vBC), obj.vBC !== null && obj.vBC !== undefined);
-            this.#addChildJS(confinsOutr, 'pCOFINS', this.#conditionalNumberFormatting(obj.pCOFINS, 4), obj.pCOFINS !== null && obj.pCOFINS !== undefined);
+            this.#addChildJS(cofinsOutr, 'vBC', this.#conditionalNumberFormatting(obj.vBC), obj.vBC !== null && obj.vBC !== undefined);
+            this.#addChildJS(cofinsOutr, 'pCOFINS', this.#conditionalNumberFormatting(obj.pCOFINS, 4), obj.pCOFINS !== null && obj.pCOFINS !== undefined);
         } else {
-            this.#addChildJS(confinsOutr, 'qBCProd', this.#conditionalNumberFormatting(obj.qBCProd, 4), obj.qBCProd !== null && obj.qBCProd !== undefined);
-            this.#addChildJS(confinsOutr, 'vAliqProd', this.#conditionalNumberFormatting(obj.vAliqProd, 4), obj.vAliqProd !== null && obj.vAliqProd !== undefined);
+            this.#addChildJS(cofinsOutr, 'qBCProd', this.#conditionalNumberFormatting(obj.qBCProd, 4), obj.qBCProd !== null && obj.qBCProd !== undefined);
+            this.#addChildJS(cofinsOutr, 'vAliqProd', this.#conditionalNumberFormatting(obj.vAliqProd, 4), obj.vAliqProd !== null && obj.vAliqProd !== undefined);
         }
 
-        this.#addChildJS(confinsOutr, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), obj.vCOFINS !== null && obj.vCOFINS !== undefined);
-        return confinsOutr;
+        this.#addChildJS(cofinsOutr, 'vCOFINS', this.#conditionalNumberFormatting(obj.vCOFINS), obj.vCOFINS !== null && obj.vCOFINS !== undefined);
+        return cofinsOutr;
+    }
+
+    #calICMSTot(obj: any) {
+        // Função existente para calcular totais do ICMS
+        Object.keys(obj).map(key => {
+            if (this.#ICMSTot[key] !== undefined) {
+                this.#ICMSTot[key] += (obj[key]) * 1;
+            }
+        });
     }
 
     xml() {
@@ -1468,18 +1649,7 @@ class Make {
         });
         return tempBuild.build({ NFe: this.#NFe });
     }
-
-    //Obtem os dados de importo e soma no total, utlizado sempre que for setado algum imposto.
-    #calICMSTot(obj: any) {
-        Object.keys(obj).map(key => {
-            if (this.#ICMSTot[key] !== undefined) {
-                this.#ICMSTot[key] += (obj[key]) * 1;
-            }
-        });
-
-    }
 }
-
 
 export { Make }
 export default { Make }

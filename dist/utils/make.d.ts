@@ -44,8 +44,27 @@ declare class Make {
     tagProdCOFINSST(index: number, obj: any): void;
     tagProdISSQN(index: number, obj: any): void;
     tagProdImpostoDevol(index: number, obj: any): void;
+    /**
+     * ✅ CORRIGIDO: Imposto Seletivo (IS) - Grupo UB01 seguindo schema oficial
+     */
+    tagProdIS(index: number, data: any): void;
+    /**
+     * ✅ CORRIGIDO: IBS e CBS - Grupo UB12 seguindo schema oficial
+     */
+    tagProdIBSCBS(index: number, obj: any): void;
+    /**
+     * ✅ CORRIGIDO: Total do Item - Grupo VB01 seguindo schema oficial
+     */
+    tagTotalItem(index: number, data: any): void;
+    /**
+     * ✅ CORRIGIDO: Referenciamento de Item - Grupo VC01 seguindo schema oficial
+     */
+    tagRefItem(index: number, data: any): void;
     tagICMSTot(obj?: null): void;
-    tagTotaisReformaTributaria(obj?: any): void;
+    /**
+     * ✅ CORRIGIDO: Totais da Reforma Tributária - Grupos W31 e W34 seguindo schema oficial
+     */
+    calcTotaisReformaTributaria(): void;
     tagISSQNTot(obj: any): void;
     tagRetTrib(obj: any): void;
     tagTransp(obj: any): void;
@@ -75,8 +94,6 @@ declare class Make {
     tagInfRespTec(obj: any): void;
     tagRetiEnder(obj: any): void;
     tagEntrega(obj: any): void;
-    tagDet(obj: any): void;
-    calcTotaisReformaTributaria(): void;
     generateICMS00(obj: any): Record<string, any>;
     generateICMS02(obj: any): Record<string, any>;
     generateICMS10(obj: any): Record<string, any>;
